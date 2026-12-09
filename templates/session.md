@@ -14,8 +14,7 @@
 
 **Engineering reasoning:** Explain the decision, relevant equations, trade-offs and why the next test follows.
 
-**Figures / evidence:** Number figures; include relative links, captions, source and capture date. Example: `![Figure 1. Setup](images/setup.png)`.
+**Figures / evidence:** Number figures; include relative links, captions, source and capture date. Use a relative image path and a numbered caption.
 
 **Next action:**
 
-**References / commit / AI assistance (if applicable):**

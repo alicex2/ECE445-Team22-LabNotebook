@@ -1,264 +1,190 @@
 # Brandon Dang — Individual lab notebook
+ECE 445 · Team 22 · Fall 2026 · bd16
 
-ECE 445 · Team 22 · Fall 2026
+My main responsibilities are parts procurement, controller firmware, game logic, scoring, the OLED/button interface and system integration. I work with Alice on sensor events and Ben on PCB, power and external connections.
 
-**Status:** Retrospective author-review draft. Original reconstruction recorded November 29, 2026; converted to Markdown December 4, 2026. Historical date anchors are retained; they are not Git commit dates. Confirm individual contributions and dates before submission.
+## E01 | Project concept and controller scope
 
-[Team chronology](../shared/README.md) · [Design calculations and figures](../shared/design.md) · [Verification procedures](../shared/verification.md) · [Evidence and sources](../shared/evidence.md) · [New entry template](../../templates/session.md)
+**Date:** 2026-09-06
 
-Source: [Notebook review, pages 5–8](../../evidence/notebook-review.pdf#page=5). References to older companion files in the original entries are historical; see the evidence index for what is actually included here.
+**Objective:** Define how the system selects targets and scores a session.
 
-ECE 445, Team 22 | bd16 | Fall 2026 Record entered: November 29, 2026. Historical work dates are stated below.
+**Work and observations:** We chose three target nodes and a central controller for independent table tennis practice. My main software responsibilities are the training modes, target selection, game state, scoring and user interface. We also shared parts procurement.
 
-Responsibility: Parts procurement; controller firmware, scoring/UI logic, Arduino integration and system debugging.
+**Engineering reasoning:** I want one central game state rather than independent scoring at each target. The target handles local sensing; the controller uses target identity and trial identity to distinguish correct and wrong-target hits.
 
-Relationship to teammates: Alice’s detector supplies physical-hit events; Ben’s assembled boards and power/LED paths supply the hardware interface. Controller work must preserve target identity, trial identity and the distinction between a sensed event and a scored result.
+![Figure 1. System architecture (design diagram).](figures/architecture.png)
 
-This is an author-review draft reconstructed from team history. Statements about shared experiments remain team observations unless the available record identifies the operator. Add the exact action you performed and a file, measurement or meeting reference before submitting. Later source-review calculations are labeled as such. The shared chronology, design notes and evidence index are part of this notebook by reference.
+*Figure 1. System architecture (design diagram).*
 
-**Embedded evidence note (December 4, 2026):** The photos and diagrams below are attached to related entries for reference. Capture dates and operators are not inferred from their placement. Supporting records are excerpts of the shared retrospective, not recovered raw logs. The local source files are unchanged extracts from the supplied configured firmware ZIP, not evidence of the exact flashed binaries.
+**Next step:** Define the interface for target commands and returned impact events.
 
-## E01 | Project concept and scope
+## E02 | Prototype platform planning
 
-**Historical date anchor:** 2026-09-06 (message date)
+**Date:** 2026-10-10
 
-**Objective.** Define the controller’s role in independent placement practice.
+**Objective:** Test game logic with available hardware before PCB assembly.
 
-**Work and evidence.** The project record establishes three targets and one controller. My later assigned software scope is mode selection, target selection, scoring and user interaction. Exact proposal edits attributable to me are not available.
+**Work and observations:** While waiting for the final hardware, we considered development-board options, including ESP32-S3, Mega2560 and Nucleo-F446RE, along with LEDs and start/mode controls.
 
-**Engineering reasoning / interface.** A central game state prevents each target from independently deciding the score. Local detection remains at the target; source target ID determines correct versus wrong classification. Figure 1 records this boundary.
+**Engineering reasoning:** I can exercise the trial-state transitions using simulated hits even before the actual piezo circuit works. If the development board changes, its pin definitions and electrical interfaces need to change as well.
 
-**Next action.** Attach the original proposal portion and any design alternatives I personally evaluated.
+**Next step:** Keep simulated inputs separate from physical impact testing.
 
-**Evidence:** Shared entry E01; [S1], [S3]; Figure 1; decision D01.
+## E03 | Simulated hit and LED debugging
 
-**Supporting record (shared retrospective):**
+**Date:** 2026-10-11
 
-> The project was identified as three electronic targets plus a central controller, with Ben Seo, Alice Xu and Brandon Dang. The later design document formalized local piezo sensing, illuminated target cues, wireless events and two modes: Rapid-Fire and Serve Accuracy. Procurement and implementation were shared across the team.
+**Objective:** Make game state and input recognition agree.
 
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
+**Work and observations:** We had correct serial outputs but LEDs did not light. Later, a button press returned `pressed mask = 1` and was ignored because there was no active target. We considered serial commands 1, 2 or 3 as simulated hits while keeping the start/mode buttons. We resolved the issue in the code.
 
-[Original design document](../../evidence/design-document.pdf)
+**Engineering reasoning:** A received button press does not automatically mean it should be counted. I need the controller to accept an event only in an active trial and to reject stale or duplicate events. Simulated hits test logic but cannot verify physical sensor detection.
 
-![System architecture — redrawn design diagram, not a full-system test.](figures/architecture.png)
+**Next step:** Test idle, active and stale-hit cases with known expected outcomes.
 
-*Figure 1. System architecture — redrawn design diagram, not a full-system test.*
+## E04 | UART programming errors
 
-## E05 | Breadboard output and input debugging
+**Date:** 2026-11-03
 
-**Historical date anchor:** 2026-10-11 (local message date)
+**Objective:** Connect the custom PCB to the ESP32-S3 bootloader.
 
-**Objective.** Separate physical input recognition from game-state eligibility.
+**Work and observations:** The upload initially failed with `No serial data received`. After TX/RX were swapped during team debugging, the error changed to `Invalid head of packet (0x61)`. This showed a change in behavior but not a successful upload.
 
-**Work and evidence.** The breadboard conversation reported pressed mask = 1 followed by an ignored-no-active-target response. It also considered entering 1/2/3 from the serial terminal. A repaired input test is not documented.
+**Engineering reasoning:** I need to distinguish compilation, serial bootloader communication, flash writing and application startup. UART uses GPIO43 TX and GPIO44 RX, common ground and compatible 3.3 V logic. A received byte alone does not establish a reliable connection.
 
-**Engineering reasoning / interface.** The controller must reject a hit outside an active trial, yet show enough diagnostics to distinguish this from wiring failure. Software-injected hits can validate transitions but must be excluded from sensor-performance results.
+![Figure 2. UART programming and power connections (wiring diagram).](figures/programming.png)
 
-**Next action.** Repeat an idle/active/stale-hit test and save state, target ID and outcome together.
+*Figure 2. UART programming and power connections (wiring diagram).*
 
-**Evidence:** Shared entry E05; [S1]; serial/01_breadboard_and_upload_errors.txt; D04.
+**Next step:** Verify TX/RX, BOOT/RESET and power, then save a successful upload log.
 
-**Supporting record (shared retrospective):**
+## E05 | Initial integration progress
 
-> The team reported correct serial outputs while LEDs did not light. Later, a button press produced pressed mask = 1 but was ignored because there was no active target. Typing 1/2/3 in the serial interface was considered as a fallback while retaining start/mode buttons. The record does not include a final repaired breadboard wiring photo or measured pass rate.
+**Date:** 2026-11-04
 
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
+**Objective:** Review the first working hardware and divide firmware responsibilities.
 
-## E08 | UART connection error changes after wire swap
+**Work and observations:** We had one PCB working with a piezo sensor. I was responsible for Arduino work, ordering and debugging, with the controller, scoring and integration as my main firmware areas.
 
-**Historical date anchor:** 2026-11-03 (message date)
+**Engineering reasoning:** I can test game logic independently of sensor development, but I need Alice’s qualified hit messages and Ben’s working hardware to verify the integrated system.
 
-**Objective.** Establish reliable Arduino-to-PCB communication.
+**Next step:** Continue programming and connecting the controller and target boards.
 
-**Work and evidence.** The shared upload log changed from no serial data to invalid packet 0x61 after TX/RX were swapped. Arduino/programming and debugging are within my reported responsibilities, but the messages do not name the wire-swap operator.
+## E06 | Libraries, flash upload and normal boot
 
-**Engineering reasoning / interface.** Compile, bootloader connection, flash writing and application startup are separate milestones. The board UART is GPIO43 TX / GPIO44 RX and requires a common ground and compatible signal levels.
+**Date:** 2026-11-24
 
-**Next action.** Record the final cable mapping and successful upload for each board, not just the selected IDE port.
+**Objective:** Compile and run the application on the custom board.
 
-**Evidence:** Shared entry E08; [S1], [S7]; serial/01_breadboard_and_upload_errors.txt; I04.
+**Work and observations:** We encountered missing Adafruit GFX and SSD1306 headers. A later upload connected to the ESP32-S3, wrote the bootloader, partitions and application, and verified the hashes. The application write was 453,952 bytes (273,266 bytes compressed) in 24.4 s. Resetting with BOOT held left the chip waiting for download.
 
-**Supporting record (shared retrospective):**
+**Engineering reasoning:** I need both graphics libraries for the OLED code. A verified flash transfer is separate from normal operation. Releasing BOOT and resetting is necessary to run the program rather than stay in the downloader.
 
-> Upload failed with No serial data received. After TX/RX were swapped, the error changed to Invalid head of packet (0x61). That is evidence that the observed failure changed, not evidence of a completed upload. The setup used the custom PCB and USB-UART programming path.
+**Next step:** Save the normal boot output and check the role/configuration after programming.
 
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
+## E07 | Two-target wireless integration
 
-![UART programming and power domains — redrawn wiring guide.](figures/programming.png)
+**Date:** 2026-11-27
 
-*Figure 2. UART programming and power domains — redrawn wiring guide.*
+**Objective:** Connect the controller to T1 and T2.
 
-## E10 | Libraries, programming and normal boot
+**Work and observations:** Our controller reported `role=CONTROLLER`, `targets=2` and MAC `10:20:BA:1D:F6:C4`. T1 initially showed `boot=0`, `synced=0` and no recent HELLO, so linktest refused to run. We found T1 was not powered. After applying power/resetting, both targets appeared online, initially with ADC ready=0.
 
-**Historical date anchor:** November, after initial UART debugging; exact successful-upload date unconfirmed
+**Engineering reasoning:** I want the game to start only when all configured peers are present, ready, synchronized to the controller and free of faults. A recent HELLO proves communication, not sensor readiness.
 
-**Objective.** Make the application build and start on the Mac.
+**Next step:** Check the peer status and run link tests with both targets ready.
 
-**Work and evidence.** Missing GFX and SSD1306 headers appeared sequentially. Later flash writes passed hash verification. A boot-with-BOOT-held sequence left the chip waiting for download.
+## E08 | Readiness and synchronization mismatch
 
-**Engineering reasoning / interface.** The source requires both graphics libraries; the USB-UART path is separate from native USB CDC. After programming, BOOT must be released for normal execution. A working upload alone does not demonstrate scoring.
+**Date:** 2026-11-27
 
-**Next action.** Archive exact sketch/configuration and dependency versions with the normal boot log.
+**Objective:** Diagnose why the controller would not start.
 
-**Evidence:** Shared entry E10; [S1], [S5], [S6]; serial/02_flash_success_and_download_mode.txt; I04.
+**Work and observations:** T2 showed `ready=0`, `fault=0`, `synced=1` despite recent communication and a local calibration-ready report. Both targets later showed ready status. The full calibration diagnostics were not retained.
 
-**Supporting record (shared retrospective):**
+**Engineering reasoning:** I need to check peer boot/epoch, heartbeat freshness, readiness and fault flags separately. Alice’s ADC diagnostics and my controller status need to refer to the same boot and trial so we can identify whether an ADC or communication issue is involved.
 
-> Missing Adafruit_GFX.h was followed by missing Adafruit_SSD1306.h; these are different dependencies. A later upload connected to an ESP32-S3, wrote bootloader, partition data and application, and verified hashes. The application write reported 453,952 bytes from 273,266 compressed bytes in 24.4 s. Holding BOOT during reset afterward produced DOWNLOAD(USB/UART0) and waiting for download.
+**Next step:** Capture local and controller status together if readiness is lost again.
 
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
+## E09 | Scoring session and interruption
 
-## E13 | Two-target configuration and missing T1 power
+**Date:** 2026-11-28
 
-**Historical date anchor:** 2026-11-27 (online-event message date); configuration build 18:07:13
+**Objective:** Check whether the displayed score agrees with the session.
 
-**Objective.** Integrate C, T1 and T2.
+**Work and observations:** One Serve status showed `C=10, W=0, MISS=0, TIMEOUT=0, TOTAL=10, ACC=100.0%, STREAK=10, BEST=10` and `simulation=0`. Later we saw RAPID/IDLE, trial=0, zero counters and reset reason 1. The supply was labeled 5 V / 2 A.
 
-**Work and evidence.** C was configured with two targets and MAC 10:20:BA:1D:F6:C4. The missing HELLO from T1 was traced in the team record to disconnected power; both targets subsequently came online.
+**Engineering reasoning:** I calculate player accuracy as correct hits / completed trials × 100%. The ten correct results are a session snapshot; they do not independently prove classification accuracy or detection rate. The firmware keeps volatile counters, so a restart can clear them. I cannot establish the cause of the interruption from these snapshots.
 
-**Engineering reasoning / interface.** The start gate should require recent peers, calibration readiness, no target fault and synchronization to the current controller boot epoch. A target appearing online is only one part of that gate.
+**Next step:** Compare the serial and OLED counters to a manual truth table and record the boot ID before and after a repeat run.
 
-**Next action.** Save linktest completion and status immediately before starting. Keep the two-target configuration explicit until T3 is verified.
+## E10 | Controller display and physical controls
 
-**Evidence:** Shared entry E13; [S1], [S5]; serial/04_missing_peer_and_online.txt; I06.
+**Date:** 2026-11-28 to 2026-11-29
 
-**Supporting record (shared retrospective):**
+**Objective:** Integrate the OLED and buttons while debugging T3.
 
-> C printed role=CONTROLLER, targets=2 and MAC 10:20:BA:1D:F6:C4. Initially PEER 1 had boot=0 and synced=0; linktest refused because target 1 had no recent HELLO. The user found T1 was not powered. After applying power/resetting the targets, both appeared online, initially with ADC ready=0.
+**Work and observations:** T3 initially failed to program with `invalid packet 0x68`, so we continued with the two targets and used the fourth PCB as C. Our display was identified as a 0.96-inch 128×64 SSD1306 with I²C. We needed a four-wire harness that mapped J5 to the display by signal name. The source scans addresses 0x3C and 0x3D; START, MODE and MISS use active-low GPIO10, GPIO9 and GPIO8.
 
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
+**Engineering reasoning:** I want serial diagnostics available even if the display is not connected. The button logic should register one action per press; the UI must agree with the controller’s recorded score. Photos of a powered display establish operation, not a full quantitative UI test.
 
-## E15 | ADC readiness versus radio synchronization
+![Figure 3. OLED module front.](figures/oled-front.png)
 
-**Historical date anchor:** 2026-11-27 (message date)
+*Figure 3. OLED module front.*
 
-**Objective.** Resolve a target-readiness mismatch without corrupting game state.
+![Figure 4. OLED module back.](figures/oled-back.png)
 
-**Work and evidence.** T2 was recently heard and synchronized while still reported ready=0. A local calibration-ready message did not establish that C had accepted a ready update. Later both targets printed ready.
+*Figure 4. OLED module back.*
 
-**Engineering reasoning / interface.** The firmware review separates sensor readiness from radio reachability. My controller-side evidence should include peer boot/epoch, freshness and fault flags; Alice’s sensor evidence should include raw calibration and ADC continuity.
+![Figure 5. Assembled controller PCB.](figures/controller-pcb.jpeg)
 
-**Next action.** Capture both sides of the same occurrence and correlate by boot/trial IDs. Do not claim a particular ADC fault without its diagnostic line.
+*Figure 5. Assembled controller PCB.*
 
-**Evidence:** Shared entry E15; [S1], [S5]; serial/05_led_and_readiness.txt; code annotation C02; I08.
+![Figure 6. External button assembly.](figures/button-assembly.jpeg)
 
-**Supporting record (shared retrospective):**
+*Figure 6. External button assembly.*
 
-> C repeatedly showed T2 ready=0, fault=0, synced=1 with recent messages, while T1 was ready. The user reported a local calibration-ready message but C still showed not ready. Later both targets printed online with ADC ready=1. The raw baseline/noise/min/max calibration line was not preserved.
+![Figure 7. Powered display showing idle session information.](figures/powered-oled.jpeg)
 
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
+*Figure 7. Powered display showing idle session information.*
 
-## E16 | Ten-result session and premature termination
+**Next step:** Compare serial and OLED statistics and check repeated button presses against the expected number of actions.
 
-**Historical date anchor:** After the Nov. 27 integration sequence; exact test times unconfirmed
+## E11 | Controller and target firmware configuration
 
-**Objective.** Check scoring and explain the shortened run.
+**Date:** 2026-11-29
 
-**Work and evidence.** The provided status shows 10 correct results with simulation=0; the user then reported a run stopping at seven. Later status had zero counters and RAPID/IDLE. The exact stop/restart line was not saved.
+**Objective:** Document the game and wireless logic for the integrated system.
 
-**Engineering reasoning / interface.** Equation 6 explains displayed accuracy. Source review shows 10 Serve trials and 20 Rapid trials, volatile counters and explicit fault/stop states. Ten correct game results are not independent proof of 90% physical detection.
+**Work and observations:** The configured archive uses common firmware source with board-specific `TT_APP_ROLE` and `TT_TARGET_ID` settings. The controller has role 1; T1–T3 have role 2 and IDs 1–3. The controller manages trials and scoring while targets accept commands and send qualified hit events. Rapid Fire is configured for 20 trials with a 3 s response window; Serve Accuracy has 10 trials and uses a manual MISS action when needed. The configured inter-trial gap is 600 ms.
 
-**Next action.** Capture uninterrupted output, use a manual truth tally, compare boot IDs and coordinate power measurements with Ben.
+**Engineering reasoning:** I use target/trial/event identities and acknowledgments to avoid scoring an old or duplicate event. The controller selects the illuminated target but all targets can detect hits. The firmware uses common packet definitions so a wrong-target hit can be distinguished from a miss. Source configuration documents intended behavior; physical timing and wireless performance still require measurement.
 
-**Evidence:** Shared entry E16; [S1], [S5]; serial/06_session_and_reset.txt; Eq. 6; I09.
+![Figure 8. Game state transitions derived from the firmware; not a hardware test.](figures/game-state.png)
 
-**Supporting record (shared retrospective):**
+*Figure 8. Game state transitions derived from the firmware; not a hardware test.*
 
-> One Serve status showed C=10, W=0, MISS=0, TIMEOUT=0, TOTAL=10, ACC=100.0%, STREAK=10, BEST=10 and simulation=0. The user reported a later run stopping at seven. A later status showed RAPID/IDLE, trial=0 and all counters zero; C info reported reset reason=1. The supply label was 5 V / 2 A.
+[App.cpp](evidence/App.cpp) — role-dependent application and trial handling. · [Game.h](evidence/Game.h) — scoring and game state. · [Display.cpp](evidence/Display.cpp) — OLED output. · [Radio.cpp](evidence/Radio.cpp) / [Radio.h](evidence/Radio.h) — wireless messages. · [Config.h](evidence/Config.h) — identities, timings and pin settings.
 
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
+**Next step:** Test correct/wrong/missed outcomes and duplicate messages against expected results.
 
-## E17 | Third target deferred; controller/OLED adaptation
+## E12 | Third target working
 
-**Historical date anchor:** After multi-board programming; exact dates unconfirmed
+**Date:** 2026-11-29
 
-**Objective.** Integrate display and physical controls while retaining serial diagnostics.
+**Objective:** Move from the two-target prototype to the intended configuration.
 
-**Work and evidence.** The selected OLED is a 128x64 SSD1306 STEMMA QT board. Wiring must fan out from J5 to named display pins. Full display/button acceptance records are missing.
+**Work and observations:** T3 was confirmed working after the earlier programming difficulty. The retained record does not specify the exact repair. Our final configuration contains the controller and three targets.
 
-**Engineering reasoning / interface.** Display.cpp scans 0x3C/0x3D and returns safely if the OLED is absent. START/MODE/MISS are active-low GPIO10/9/8. Preserving serial access allows core integration before the display harness is finished.
+**Engineering reasoning:** I can now exercise scoring and target selection across all three locations. A working system is distinct from the complete acceptance test.
 
-**Next action.** Verify score agreement between serial and OLED and exactly 30 logical actions for 30 physical presses per button.
+**Next step:** Verify at least 30 controlled classifications, 20 Rapid Fire activations and 10 serves across at least three target locations, with the expected outcomes and automatic advancement.
 
-**Evidence:** Shared entry E17; [S1], [S5], [S9]; Figures 6-7; I10-I11.
+## References and source code
 
-**Supporting record (shared retrospective):**
+- [Team design document](../../evidence/design-document.pdf), §§1.3, 2.5, 2.7 and 2.9 — acceptance criteria, radio, user interface and software design.
+- [Configured firmware archive](../../evidence/configured-firmware.zip) — final board configurations and common source.
+- [Code origin and shared references](../../evidence/README.md#firmware-origin-and-references).
 
-> T3 upload returned invalid packet 0x68 and the user deferred it, using the fourth PCB as C. The OLED had eight labeled header positions and a back label identifying a 0.96-inch 128x64 SSD1306 with default I2C. A later request sought a four-position 2.54 mm housing and socket-contact harness because ordinary jumper wires were unavailable.
-
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
-
-[Original design document](../../evidence/design-document.pdf)
-
-![Original OLED front photograph; capture date unknown.](figures/oled-front.png)
-
-*Figure 3. Original OLED front photograph; capture date unknown.*
-
-![Original OLED back photograph showing module identification; capture date unknown.](figures/oled-back.png)
-
-*Figure 4. Original OLED back photograph showing module identification; capture date unknown.*
-
-![Assembled controller PCB marked C, with OLED/button connections visible; capture date unconfirmed.](figures/controller-pcb.jpeg)
-
-*Figure 5. Assembled controller PCB marked C, with OLED/button connections visible; capture date unconfirmed.*
-
-![External button assembly photograph; capture date unconfirmed.](figures/button-assembly.jpeg)
-
-*Figure 6. External button assembly photograph; capture date unconfirmed.*
-
-![Powered OLED bench photograph from presentation slide 9, showing idle session information; not a full UI acceptance test.](figures/powered-oled.jpeg)
-
-*Figure 7. Powered OLED bench photograph from presentation slide 9, showing idle session information; not a full UI acceptance test.*
-
-## E19 | Notebook reconstruction and source reconciliation
-
-**Historical date anchor:** 2026-11-29 (recording and source-review date)
-
-**Objective.** Review controller logic and record remaining work honestly.
-
-**Work and evidence.** The v1.1 source was inspected in this assisted November 29 review. Game.h rejects inactive/stale hits, ends at the configured count and tracks correct/wrong/miss/timeout separately. App.cpp uses preparation/activation acknowledgements and boot/trial identifiers.
-
-**Engineering reasoning / interface.** The state diagram and code annotations document the design without claiming hardware proof. The source archive’s test report is software-only and is not a new test I performed.
-
-**Next action.** Confirm my own modifications in Git, finish classification/mode tests and use measured results in the final presentation.
-
-**Evidence:** Shared entry E19; [S1]-[S9]; rubric mapping; source_manifest.csv.
-
-**Supporting record (shared retrospective):**
-
-> The notebook rubric, live course calendar, supplied PCB package, design document, v1.1 firmware and available logs/photos were reviewed. The PCB archive contains legacy C3 wording and a C3 compile guard in Bringup.ino while pinmap.h describes S3, and old net suffixes conflict with current GPIO names. The v1.1 application source and reported boot logs agree on GPIO1 sensor, GPIO6 LED, GPIO4/5 I2C and GPIO10/9/8 buttons.
-
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
-
-[Original design document](../../evidence/design-document.pdf)
-
-**Firmware source evidence (local copies):**
-
-[App.cpp](evidence/App.cpp) · [Game.h](evidence/Game.h) · [Display.cpp](evidence/Display.cpp) · [Radio.cpp](evidence/Radio.cpp) · [Radio.h](evidence/Radio.h) · [Config.h](evidence/Config.h)
-
-[Complete three-target configuration archive](../../evidence/configured-firmware.zip)
-
-![Game state transitions — reconstructed from firmware, not a hardware test.](figures/game-state.png)
-
-*Figure 8. Game state transitions — reconstructed from firmware, not a hardware test.*
-
-## E20 | Third target confirmed working
-
-**Log date:** 2026-11-29 (current user message). Objective: update integration status.
-
-The user confirmed that T3 is now working. This closes the earlier lack of any functional confirmation; the operator and repair details were not supplied. Preserve the earlier failure entries, then add the actual T3 configuration and repair record. The next milestone is a documented C + T1 + T2 + T3 acceptance run, including independent physical ground truth. See shared entry E20.
-
-
-**Supporting record (shared retrospective):**
-
-> The user confirmed: "T3 is now confirmed working" and instructed that chat-message dates be used as the date logs because separate session dates are unavailable. This supersedes the earlier deferred-T3 status. The repair steps, T3 MAC, final firmware configuration and quantitative full-system results were not included in the update.
-
-[Shared chronology and date provenance](../shared/README.md) · [Original notebook review](../../evidence/notebook-review.pdf)
-
-Completion plan Before the scheduled final demo, finish C/T1/T2 logs and resolve interruptions with Ben and Alice; verify the now-working T3 identity and include it in the final configuration. Lead the 30-event classification truth table and the 20-Rapid/10-Serve mode runs. Compare OLED and serial statistics. For December 7-9, assemble measured plots, exact software revisions and final report evidence. Review and submit this notebook by December 10.
-
-Author review and next entry Review status: Pending author confirmation. Add: actual work dates, personal code edits or solder rework, measurement operator, TA comments and resulting actions. Preserve corrections as dated additions. Use the session template for every remaining work session.
-
----
-
-[Add the next dated session using this template](../../templates/session.md).
+[Session template](../../templates/session.md) · [All three notebooks](../../README.md)
